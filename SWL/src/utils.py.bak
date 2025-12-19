@@ -1,0 +1,65 @@
+from . import *
+import os
+import torch
+import torch_geometric as pyg
+def subgraph(scheme):
+
+    uv = "uv" in scheme
+    vu = "vu" in scheme
+    uu = "uu" in scheme
+    vv = "vv" in scheme
+    uL = "uL" in scheme
+    vL = "vL" in scheme
+
+    def call(graph):
+
+        # node features giữ nguyên shape [N, F]
+        x = graph.x
+
+        # shortest path distance
+        N = graph.num_nodes
+        adj = pyg.utils.to_dense_adj(graph.edge_index, max_num_nodes=N).squeeze(0)
+        spd = torch.where(
+            ~torch.eye(N, dtype=bool) & (adj == 0),
+            torch.full_like(adj, float("inf")),
+            adj
+        )
+        for k in range(N):
+            spd = torch.minimum(spd, spd[:, [k]] + spd[[k], :])
+
+        # --- FIX: use per-node distance (min distance to other nodes) ---
+        # shape: [N]
+        d = spd.min(dim=1).values
+        d = d.clamp(max=1000000).long()   # ensure integer type
+
+        # indices (node-level)
+        node = torch.arange(N, dtype=torch.long)
+
+        out = {
+            "x": x,       # node-level features [N, F]
+            "d": d,       # node-level distance [N]
+            "y": graph.y
+        }
+
+        if uv:
+            out["index_uv"] = torch.stack((node, node))
+        if vu:
+            out["index_vu"] = torch.stack((node, node.flip(0)))
+        if uu:
+            out["index_uu"] = torch.stack(torch.broadcast_tensors(node, node))
+        if vv:
+            out["index_vv"] = torch.stack(torch.broadcast_tensors(node, node))
+
+        if uL and getattr(graph, "edge_attr", None) is not None:
+            out["index_uL"] = graph.edge_index
+            out["attrs_uL"] = graph.edge_attr
+
+        return data.Data(**out)
+
+    return call
+def aggregate(graph, agg, encode=None):
+    dst, src = graph[f"index_{agg}"]
+    message = torch.index_select(graph.x, dim=0, index=src)
+    if encode is not None:
+        message = encode(message, graph.get(f"attrs_{agg}", None))
+    return pys.scatter(message, dim=0, index=dst, dim_size=len(graph.x))
