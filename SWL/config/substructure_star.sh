@@ -1,1 +1,3 @@
-python main_substructure.py --outdir 'result' --model SSWL_P --data GraphCount --task star --num_layer 6 --max_dis 5 --dim_embed 96 --bs 512 --lr 0.002 --epochs 600 --seed 1
+version https://git-lfs.github.com/spec/v1
+oid sha256:eeb75f519a2bbed9333ce821b9d22d4aa191e0bffd9b46447c02b6f3d61c4f97
+size 175
